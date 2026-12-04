@@ -52,8 +52,7 @@ internal class UpdateDownloadManager(private val context: Context) {
     fun validate() {
         check(status()?.state == DownloadManager.STATUS_SUCCESSFUL && file.isFile) { "更新尚未下载完成" }
         val pm = context.packageManager
-        @Suppress("DEPRECATION")
-        val flags = PackageManager.GET_SIGNATURES
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val archive = pm.getPackageArchiveInfo(file.absolutePath, flags)
             ?: error("更新包无法读取，请重新下载")
         val installed = pm.getPackageInfo(context.packageName, flags)
@@ -62,9 +61,11 @@ internal class UpdateDownloadManager(private val context: Context) {
             else archive.versionCode > installed.versionCode
         check(newer) { "此更新已安装或版本过旧" }
         check(archive.versionName == prefs.getString("download_version", null)) { "更新包版本不匹配" }
-        // 签名兼容性由 Android 系统安装器在安装时强制校验。
-        // 部分机型上 getPackageArchiveInfo 的签名信息不可靠，不能在这里做前置拦截，
-        // 否则会把同签名的合法更新误判为“签名不匹配”。下载地址已限制为本项目 GitHub Release。
+        val trustedSignatures = if (Build.VERSION.SDK_INT >= 28) installed.signingInfo?.apkContentsSigners else installed.signatures
+        val archiveSignatures = if (Build.VERSION.SDK_INT >= 28) archive.signingInfo?.apkContentsSigners else archive.signatures
+        val trusted = trustedSignatures.orEmpty().map { it.toCharsString() }.toSet()
+        val signers = archiveSignatures.orEmpty().map { it.toCharsString() }
+        check(signers.isNotEmpty() && signers.all { it in trusted }) { "更新签名不匹配，无法覆盖安装" }
     }
 
     fun clear() {
