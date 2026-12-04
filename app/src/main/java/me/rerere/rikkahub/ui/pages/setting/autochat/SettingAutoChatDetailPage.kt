@@ -108,6 +108,8 @@ fun SettingAutoChatDetailPage(
     val isNew = existingRule == null
     val isDefaultTemplate = ruleIdStr == "default"
     val draftRuleId = remember(ruleIdStr) { Uuid.random() }
+    val isEditingLoadedRule = runCatching { Uuid.parse(ruleIdStr) }.getOrNull() != null
+    val rulesStillLoading = isEditingLoadedRule && existingRule == null && rules.isEmpty()
 
     // 表单状态
     var ruleName by remember(existingRule) {
@@ -197,8 +199,9 @@ fun SettingAutoChatDetailPage(
         if (assistantId != null) {
             val convs = vm.getConversationsForAssistant(assistantId)
             availableConversations = convs
-            if (convs.none { it.id == selectedConversationId }) {
-                selectedConversationId = convs.firstOrNull()?.id
+            // 不要静默改绑到第一个会话：列表非空但当前会话不在其中时，要求用户重新选择
+            if (convs.isNotEmpty() && convs.none { it.id == selectedConversationId }) {
+                selectedConversationId = null
             }
         } else {
             availableConversations = emptyList()
@@ -247,6 +250,18 @@ fun SettingAutoChatDetailPage(
         val rule = buildCurrentRule()
         if (rule == null) {
             Toast.makeText(context, R.string.auto_chat_validation_need_selection, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        // 0. 绑定有效性检查：避免保存后下一次触发时绑定校验失败
+        if (rulesStillLoading) {
+            Toast.makeText(context, "规则尚未加载完成，请稍后再试", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (settings.getAssistantById(rule.assistantId) == null ||
+            availableConversations.none { it.id == rule.conversationId && it.assistantId == rule.assistantId }
+        ) {
+            Toast.makeText(context, "所选角色或会话不存在，请重新选择", Toast.LENGTH_LONG).show()
             return
         }
 
@@ -328,6 +343,31 @@ fun SettingAutoChatDetailPage(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize()
         ) {
+            if (existingRule?.needsRebind == true) {
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                "此规则因绑定失效已暂停发送，请重新选择角色或会话后保存。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            existingRule?.lastError?.let { error ->
+                                Text(
+                                    error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // 基本绑定设置
             item {
                 CardGroup(
@@ -745,6 +785,7 @@ fun SettingAutoChatDetailPage(
 
                         Button(
                             onClick = { validateAndSave() },
+                            enabled = !rulesStillLoading,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(stringResource(R.string.auto_chat_save))

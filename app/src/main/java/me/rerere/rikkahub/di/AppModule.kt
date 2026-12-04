@@ -194,6 +194,7 @@ val appModule = module {
             chatService = get(),
             conversationRepo = get(),
             requestFactory = get(),
+            mcpManager = get(),
         )
     }
 

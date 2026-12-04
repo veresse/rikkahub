@@ -68,6 +68,9 @@ data class AutoChatRule(
     val maxDelayMinutes: Int = 60,
     val enableNotification: Boolean = true,
     val showPreview: Boolean = false,
+    /** 绑定角色/会话失效时保持规则开启，只标记为待重绑，避免被静默关闭 */
+    val needsRebind: Boolean = false,
+    val lastError: String? = null,
     val version: Long = 1L,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),

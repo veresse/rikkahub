@@ -50,10 +50,12 @@ class AutoChatViewModel(
     fun saveRule(rule: AutoChatRule, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
             val exists = repository.getRuleById(rule.id)
+            // 用户保存（含重新绑定）后清除待重绑标记，让下一次触发重新校验
+            val cleaned = rule.copy(needsRebind = false, lastError = null)
             if (exists == null) {
-                repository.insertRule(rule)
+                repository.insertRule(cleaned)
             } else {
-                repository.updateRule(rule.copy(version = rule.version + 1))
+                repository.updateRule(cleaned.copy(version = rule.version + 1))
             }
             scheduler.reconcile()
             onSaved()
@@ -64,6 +66,8 @@ class AutoChatViewModel(
         viewModelScope.launch {
             val updated = rule.copy(
                 enabled = !rule.enabled,
+                needsRebind = false,
+                lastError = null,
                 version = rule.version + 1,
             )
             repository.updateRule(updated)

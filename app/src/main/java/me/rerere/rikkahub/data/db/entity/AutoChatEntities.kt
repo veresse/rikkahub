@@ -89,6 +89,12 @@ data class AutoChatRuleEntity(
     @ColumnInfo(name = "show_preview")
     val showPreview: Boolean,
 
+    @ColumnInfo(name = "needs_rebind")
+    val needsRebind: Boolean = false,
+
+    @ColumnInfo(name = "last_error")
+    val lastError: String? = null,
+
     @ColumnInfo(name = "version")
     val version: Long,
 
@@ -121,6 +127,8 @@ data class AutoChatRuleEntity(
         maxDelayMinutes = maxDelayMinutes,
         enableNotification = enableNotification,
         showPreview = showPreview,
+        needsRebind = needsRebind,
+        lastError = lastError,
         version = version,
         createdAt = createdAt,
         updatedAt = updatedAt,
@@ -150,6 +158,8 @@ data class AutoChatRuleEntity(
             maxDelayMinutes = model.maxDelayMinutes,
             enableNotification = model.enableNotification,
             showPreview = model.showPreview,
+            needsRebind = model.needsRebind,
+            lastError = model.lastError,
             version = model.version,
             createdAt = model.createdAt,
             updatedAt = model.updatedAt,

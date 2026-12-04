@@ -190,6 +190,13 @@ fun SettingAutoChatPage(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (rule.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                                         )
+                                        if (rule.needsRebind) {
+                                            Text(
+                                                text = "绑定失效，请重新选择角色或会话：${rule.lastError.orEmpty()}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
                                     }
                                 },
                                 trailingContent = {

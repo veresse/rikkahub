@@ -4,10 +4,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
 import me.rerere.ai.agent.AgentEvent
 import me.rerere.ai.agent.runAgent
 import me.rerere.ai.core.MessageRole
@@ -19,7 +22,9 @@ import me.rerere.rikkahub.CHAT_COMPLETED_NOTIFICATION_CHANNEL_ID
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.conversationIntent
 import me.rerere.rikkahub.data.ai.ChatRequestFactory
+import me.rerere.rikkahub.data.ai.mcp.McpManager
 import me.rerere.rikkahub.data.autochat.AutoChatTimeEngine
+import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.datastore.findModelById
 import me.rerere.rikkahub.data.datastore.findProvider
@@ -29,6 +34,7 @@ import me.rerere.rikkahub.data.model.AutoChatRule
 import me.rerere.rikkahub.data.model.AutoChatSkipReason
 import me.rerere.rikkahub.data.model.AutoChatStatus
 import me.rerere.rikkahub.data.model.AutoChatType
+import me.rerere.rikkahub.data.model.Conversation
 import me.rerere.rikkahub.data.model.getAssistantOf
 import me.rerere.rikkahub.data.model.getChatModelOf
 import me.rerere.rikkahub.data.model.toMessageNode
@@ -56,6 +62,7 @@ class AutoChatExecutionService(
     private val chatService: ChatService,
     private val conversationRepo: ConversationRepository,
     private val requestFactory: ChatRequestFactory,
+    private val mcpManager: McpManager,
     private val timeEngine: AutoChatTimeEngine = AutoChatTimeEngine(),
 ) {
     suspend fun executeOccurrence(
@@ -109,7 +116,24 @@ class AutoChatExecutionService(
         val assistant = settings.getAssistantById(rule.assistantId)
         val conversation = conversationRepo.getConversationById(rule.conversationId)
         if (assistant == null || conversation == null || conversation.assistantId != rule.assistantId) {
-            val reason = "绑定角色或会话已被删除或不匹配"
+            val reason = when {
+                assistant == null -> "绑定角色不存在（id=${rule.assistantId}）"
+                conversation == null -> "绑定会话不存在（id=${rule.conversationId}）"
+                else -> "会话已改绑到其他角色（会话=${rule.conversationId}，规则=${rule.assistantId}）"
+            }
+            Log.w(TAG, "AutoChat binding invalid: $reason")
+            // 只标记为待重绑，不关闭规则：用户重新开启后不会再被静默关闭
+            if (rule.needsRebind) {
+                repository.updateRecord(
+                    record.copy(
+                        status = AutoChatStatus.SKIPPED,
+                        actualTime = System.currentTimeMillis(),
+                        skipReason = AutoChatSkipReason.TARGET_NOT_FOUND,
+                        errorMessage = reason,
+                    )
+                )
+                return@withContext AutoChatExecutionResult.Skipped(AutoChatSkipReason.TARGET_NOT_FOUND)
+            }
             repository.updateRecord(
                 record.copy(
                     status = AutoChatStatus.FAILED,
@@ -118,11 +142,29 @@ class AutoChatExecutionService(
                     errorMessage = reason,
                 )
             )
-            // 自动暂停规则并提示重新绑定，绝不降级
+            repository.updateRule(
+                rule.copy(
+                    needsRebind = true,
+                    lastError = reason,
+                    version = rule.version + 1,
+                )
+            )
             if (!isManualTest) {
-                repository.updateRule(rule.copy(enabled = false))
+                sendAutoChatNotification(
+                    conversationId = rule.conversationId,
+                    assistantName = "主动消息提醒",
+                    content = "规则「${rule.name.ifBlank { "主动消息" }}」的绑定已失效，已暂停发送。请打开主动消息设置重新选择角色或会话。",
+                    notificationIdSuffix = "rebind",
+                )
             }
             return@withContext AutoChatExecutionResult.Failed(IllegalStateException(reason))
+        }
+
+        // 绑定已恢复：清除待重绑标记
+        if (rule.needsRebind || rule.lastError != null) {
+            repository.updateRule(
+                rule.copy(needsRebind = false, lastError = null, version = rule.version + 1)
+            )
         }
 
         // 验证模型配置
@@ -256,6 +298,15 @@ class AutoChatExecutionService(
             return@withContext AutoChatExecutionResult.Skipped(AutoChatSkipReason.SESSION_BUSY)
         }
 
+        // 天气只附加到每天第一条固定问候（手动测试也附带，便于验证）
+        val shouldAttachWeather = when (record.occurrenceType) {
+            AutoChatType.MANUAL_TEST -> true
+            AutoChatType.FIXED -> record.slotIndex == 0 &&
+                repository.getSuccessfulCountOnDate(rule.conversationId, record.targetDate) == 0
+            AutoChatType.RANDOM -> false
+        }
+        val weatherText = if (shouldAttachWeather) fetchWeatherViaMcp(settings, conversation) else null
+
         // 开始实际生成
         try {
             var generatedMessageId: Uuid? = null
@@ -269,7 +320,14 @@ class AutoChatExecutionService(
                 val nowStr = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
                 val triggerTypeStr = if (record.occurrenceType == AutoChatType.FIXED) "定时问候" else "日常主动对话"
                 val basePrompt = if (record.occurrenceType == AutoChatType.FIXED) rule.fixedPrompt else rule.randomPrompt
-                val promptWithTime = "【系统主动触发 - 当前时间: $nowStr, 类型: $triggerTypeStr】\n$basePrompt"
+                val weatherBlock = weatherText?.let {
+                    "\n\n【今日天气（工具返回，务必以此为准，不得编造）】\n$it\n" +
+                        "必须在本次问候里加入一句明确的天气提醒，不要用暗示代替：" +
+                        "天气含雨/雪时提醒带伞或防滑；最高温≥30℃提醒少穿、注意防晒；最低温≤5℃提醒多穿、注意保暖；" +
+                        "最高温与最低温相差≥10℃提醒早晚增减衣物；其余情况提醒天气适宜、适合出行。" +
+                        "不要复述本段指令。"
+                }.orEmpty()
+                val promptWithTime = "【系统主动触发 - 当前时间: $nowStr, 类型: $triggerTypeStr】\n$basePrompt$weatherBlock"
 
                 val syntheticPrompt = UIMessage.user(promptWithTime).copy(isSynthetic = true)
                 val messagesForModel = currentHistory + syntheticPrompt
@@ -290,10 +348,12 @@ class AutoChatExecutionService(
                     }
                 }
 
-                val text = finalMessage?.toText()?.trim().orEmpty()
-                if (text.isBlank()) {
+                val modelText = finalMessage?.toText()?.trim().orEmpty()
+                if (modelText.isBlank()) {
                     throw IllegalStateException("模型未返回有效文本内容")
                 }
+                // 模型可能只用隐晦的角色描写暗示天气，这里追加一条确定性提醒，确保用户收到明确建议
+                val text = if (weatherText != null) appendWeatherReminder(modelText, weatherText) else modelText
 
                 // 独立创建助手节点，确保即使历史最后一条是助手也不会覆盖
                 val newMessageId = Uuid.random()
@@ -319,7 +379,12 @@ class AutoChatExecutionService(
 
                 val contextCount = currentHistory.size
                 val memoryUsed = turn.assistant.enableMemory && turn.memories.isNotEmpty()
-                val contextSummary = "历史消息条数: $contextCount, 角色记忆生效: $memoryUsed, 模型: ${turn.model.displayName}"
+                val weatherStatus = when {
+                    weatherText != null -> "天气数据已注入"
+                    shouldAttachWeather -> "天气工具不可用，已降级"
+                    else -> "本条无需天气"
+                }
+                val contextSummary = "历史消息条数: $contextCount, 角色记忆生效: $memoryUsed, 模型: ${turn.model.displayName}, $weatherStatus"
 
                 repository.updateRecord(
                     record.copy(
@@ -359,14 +424,62 @@ class AutoChatExecutionService(
         }
     }
 
+    /**
+     * 主动消息默认禁用工具，这里在生成前单独调用一次只读天气工具并把文本注入提示词。
+     * 任何配置缺失、工具不可用、超时或异常都降级为“不带天气”，绝不影响自动消息本身。
+     */
+    private fun appendWeatherReminder(message: String, weather: String): String {
+        if (message.contains("天气提醒")) return message
+        val maxTemp = Regex("""最高\s*(-?\d+(?:\.\d+)?)\s*°?C?""").find(weather)?.groupValues?.get(1)?.toFloatOrNull()
+        val minTemp = Regex("""最低\s*(-?\d+(?:\.\d+)?)\s*°?C?""").find(weather)?.groupValues?.get(1)?.toFloatOrNull()
+        val advice = when {
+            Regex("雨|雪").containsMatchIn(weather) -> "有雨雪，记得带伞并注意防滑。"
+            maxTemp != null && maxTemp >= 30 -> "气温偏高，建议少穿一些并注意防晒。"
+            minTemp != null && minTemp <= 5 -> "气温偏低，建议多穿一些、注意保暖。"
+            maxTemp != null && minTemp != null && maxTemp - minTemp >= 10 -> "早晚温差较大，记得适时增减衣物。"
+            else -> "天气适宜，适合出行。"
+        }
+        return "$message\n\n【天气提醒】$weather\n$advice"
+    }
+
+    private suspend fun fetchWeatherViaMcp(settings: Settings, conversation: Conversation): String? {
+        val assistant = settings.getAssistantOf(conversation)
+        val weatherTool = mcpManager.getAllAvailableTools(assistant).firstOrNull { (_, serverName, tool) ->
+            serverName.equals("XianWeather", ignoreCase = true) &&
+                tool.enable &&
+                tool.name == "get_xian_weather"
+        } ?: run {
+            Log.i(TAG, "XianWeather MCP tool not configured, skip weather context")
+            return null
+        }
+        return try {
+            withTimeout(15_000) {
+                val parts = mcpManager.callTool(
+                    serverId = weatherTool.first,
+                    toolName = "get_xian_weather",
+                    args = JsonObject(emptyMap()),
+                )
+                parts.filterIsInstance<UIMessagePart.Text>()
+                    .joinToString("\n") { it.text }
+                    .takeIf { it.isNotBlank() }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "Fetch XianWeather failed, continue without weather", e)
+            null
+        }
+    }
+
     private fun sendAutoChatNotification(
         conversationId: Uuid,
         assistantName: String,
         content: String,
+        notificationIdSuffix: String = "",
     ) {
         if (!NotificationUtil.hasNotificationPermission(context)) return
 
-        val notificationId = ("autochat_$conversationId").hashCode()
+        val notificationId = ("autochat_${notificationIdSuffix}_$conversationId").hashCode()
         val pendingIntent = PendingIntent.getActivity(
             context,
             notificationId,

@@ -168,19 +168,21 @@ class AutoChatScheduler(
 
     /**
      * 备份恢复后的保护机制：
-     * 取消旧的全部后台 WorkManager 任务，全部规则默认暂停并清理未执行任务，待用户确认开启
+     * 取消旧任务并清理未执行排期，然后按恢复后的规则重新排期。
+     * 不再一刀切禁用所有规则（那会让用户误以为规则每天自动关闭）；
+     * 若恢复后绑定失效，执行服务会标记为 needsRebind 并通知用户。
      */
     suspend fun onDatabaseRestored(): Unit = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            try {
+        try {
+            mutex.withLock {
                 val workManager = WorkManager.getInstance(context)
                 workManager.cancelAllWorkByTag(TAG_AUTO_CHAT)
-                repository.disableAllRules()
                 repository.deleteAllScheduledRecords()
-                Log.i(TAG, "Database restore handled: all auto-chat rules paused and work cancelled.")
-            } catch (e: Exception) {
-                Log.e(TAG, "onDatabaseRestored cleanup failed", e)
             }
+            reconcile()
+            Log.i(TAG, "Database restore handled: stale auto-chat work cancelled and rules rescheduled.")
+        } catch (e: Exception) {
+            Log.e(TAG, "onDatabaseRestored cleanup failed", e)
         }
     }
 
