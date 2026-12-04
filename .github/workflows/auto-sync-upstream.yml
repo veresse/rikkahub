@@ -149,11 +149,16 @@ jobs:
           fi
 
           git diff --name-only --diff-filter=U > "${RUNNER_TEMP}/conflicts.txt" || true
-          if [ -z "${SYNC_DRILL:-}" ] && python3 "$SYNC_SCRIPTS/auto_resolve.py" --apply | tee "$RESOLVED_LOG"; then
-            RESOLVED=$(grep '^SOLVE ' "$RESOLVED_LOG" | sed 's/^SOLVE //; s/:.*//' | paste -sd '、' -)
-            echo "AUTO_RESOLVED=${RESOLVED:-无}" >> "$GITHUB_ENV"
-            echo "result=merged" >> "$GITHUB_OUTPUT"
-            exit 0
+          if [ -z "${SYNC_DRILL:-}" ]; then
+            RESOLVE_STATUS=0
+            python3 "$SYNC_SCRIPTS/auto_resolve.py" --apply > "$RESOLVED_LOG" 2>&1 || RESOLVE_STATUS=$?
+            cat "$RESOLVED_LOG"
+            if [ "$RESOLVE_STATUS" -eq 0 ]; then
+              RESOLVED=$(grep '^SOLVE ' "$RESOLVED_LOG" | sed 's/^SOLVE //; s/:.*//' | paste -sd '、' - || true)
+              echo "AUTO_RESOLVED=${RESOLVED:-无}" >> "$GITHUB_ENV"
+              echo "result=merged" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
 
           {
@@ -194,6 +199,10 @@ jobs:
             echo "上游提交:"
             sed 's/^/- /' "${RUNNER_TEMP}/upstream-commits.txt"
           } > "${RUNNER_TEMP}/merge-msg.txt"
+          if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+            echo "::error::合并结果仍存在未解决的冲突，终止提交。"
+            exit 1
+          fi
           git commit -q -F "${RUNNER_TEMP}/merge-msg.txt"
           echo ">>> 合并提交 $(git rev-parse --short HEAD)"
 
@@ -329,6 +338,9 @@ jobs:
           fi
           echo "SYNC_STATE=no-updates" >> "$GITHUB_ENV"
           handoff_resolve "main 已追平上游，同步已恢复，自动关闭本 PR。"
+          for ISSUE in $(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label sync-failure --json number --jq '.[].number' 2>/dev/null || true); do
+            gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY" --comment "同步已恢复，自动关闭本告警。"
+          done
           if [ -n "$(git ls-remote origin "refs/heads/$STAGING_BRANCH")" ]; then
             push_origin --delete "$STAGING_BRANCH"
           fi
@@ -339,6 +351,23 @@ jobs:
           source "$SYNC_SCRIPTS/sync-lib.sh"
           drill_cleanup
           [ -n "${SYNC_STATE:-}" ] || echo "SYNC_STATE=drill-failed" >> "$GITHUB_ENV"
+
+      - name: Alert on unexpected failure
+        if: failure() && steps.drill.outputs.drill != 'true' && env.SYNC_STATE != 'blocked'
+        run: |
+          gh label create sync-failure --repo "$GITHUB_REPOSITORY" --color B60205 --description "上游同步流程异常" 2>/dev/null || true
+          BODY=$(printf '%s\n' \
+            "本次同步运行未按预期结束（既没有进入冲突交接，也没有完成发布）。" "" \
+            "- 运行：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "- 上游提交：${UPSTREAM_REF:-未知}" \
+            "- 落后/领先：${BEHIND:-?}/${AHEAD:-?}" "" \
+            "请查看失败步骤日志后处理。")
+          NUM=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label sync-failure --json number --jq '.[0].number // empty' 2>/dev/null || true)
+          if [ -n "$NUM" ]; then
+            gh issue comment "$NUM" --repo "$GITHUB_REPOSITORY" --body "$BODY"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "⚠️ 上游同步流程异常失败，需要人工检查" --label sync-failure --body "$BODY"
+          fi
 
       - name: Summary
         if: always()
@@ -422,6 +451,9 @@ jobs:
             read -r LATEST COUNT <<< "$FEED" || true
             if [ "$LATEST" = "$TAG" ] && [ "${COUNT:-0}" -ge 1 ]; then
               echo "releases/latest 已返回 $TAG，包含 $COUNT 个 APK"
+              for ISSUE in $(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label sync-failure --json number --jq '.[].number' 2>/dev/null || true); do
+                gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY" --comment "同步已恢复并发布 $TAG，自动关闭本告警。"
+              done
               exit 0
             fi
             sleep 10
