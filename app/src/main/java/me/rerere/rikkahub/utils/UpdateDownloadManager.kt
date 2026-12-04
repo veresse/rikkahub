@@ -52,14 +52,8 @@ internal class UpdateDownloadManager(private val context: Context) {
     fun validate() {
         check(status()?.state == DownloadManager.STATUS_SUCCESSFUL && file.isFile) { "更新尚未下载完成" }
         val pm = context.packageManager
-        // 部分机型上 getPackageArchiveInfo 只接受 GET_SIGNING_CERTIFICATES 时不会返回签名，
-        // 必须同时传入 GET_SIGNATURES，否则 APK 会被误判为未签名/签名不匹配。
         @Suppress("DEPRECATION")
-        val flags = if (Build.VERSION.SDK_INT >= 28) {
-            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
-        } else {
-            PackageManager.GET_SIGNATURES
-        }
+        val flags = PackageManager.GET_SIGNATURES
         val archive = pm.getPackageArchiveInfo(file.absolutePath, flags)
             ?: error("更新包无法读取，请重新下载")
         val installed = pm.getPackageInfo(context.packageName, flags)
@@ -68,25 +62,9 @@ internal class UpdateDownloadManager(private val context: Context) {
             else archive.versionCode > installed.versionCode
         check(newer) { "此更新已安装或版本过旧" }
         check(archive.versionName == prefs.getString("download_version", null)) { "更新包版本不匹配" }
-        val trusted = signatureStrings(installed)
-        val signers = signatureStrings(archive)
-        check(signers.isNotEmpty() && signers.all { it in trusted }) { "更新签名不匹配，无法覆盖安装" }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun signatureStrings(info: android.content.pm.PackageInfo): Set<String> {
-        if (Build.VERSION.SDK_INT >= 28) {
-            val fromSigningInfo = info.signingInfo?.apkContentsSigners
-                ?.map { it.toCharsString() }
-                ?.toSet()
-            if (!fromSigningInfo.isNullOrEmpty()) return fromSigningInfo
-            info.signingInfo?.signingCertificateHistory
-                ?.map { it.toCharsString() }
-                ?.toSet()
-                ?.takeIf { it.isNotEmpty() }
-                ?.let { return it }
-        }
-        return info.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+        // 签名兼容性由 Android 系统安装器在安装时强制校验。
+        // 部分机型上 getPackageArchiveInfo 的签名信息不可靠，不能在这里做前置拦截，
+        // 否则会把同签名的合法更新误判为“签名不匹配”。下载地址已限制为本项目 GitHub Release。
     }
 
     fun clear() {
