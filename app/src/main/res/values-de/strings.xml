@@ -137,7 +137,7 @@
   <string name="assistant_page_template_variables_label">Variablen:</string>
   <string name="assistant_page_thinking_budget">Denkbudget</string>
   <string name="assistant_page_time_reminder">Zeiterinnerung</string>
-  <string name="assistant_page_time_reminder_desc">Fügt automatisch Zeiterinnerungen vor Nachrichten mit großen Zeitabständen ein, damit die KI Gesprächsintervalle versteht</string>
+  <string name="assistant_page_time_reminder_desc">Fügt jeder Anfrage automatisch die aktuelle Uhrzeit hinzu, damit die KI Datum, Uhrzeit und Begrüßungen richtig erkennt</string>
   <string name="assistant_page_title">Assistenten-Einstellungen</string>
   <string name="assistant_page_top_p">Top P</string>
   <string name="backup_page_path">Pfad</string>
@@ -1297,11 +1297,6 @@
   <string name="tool_ui_shell_exit">Exit %s</string>
   <string name="chat_page_queue_paused_count">Warteschlange pausiert · %1$d</string>
   <string name="chat_page_queue_pending_count">In Warteschlange · %1$d</string>
-  <string name="assistant_page_time_reminder_interval">Intervall für Zeiterinnerung</string>
-  <string name="assistant_page_time_reminder_interval_label">Intervall (Minuten)</string>
-  <string name="assistant_page_time_reminder_interval_hint">Gib eine positive ganze Zahl ein. Eine Erinnerung wird eingefügt, wenn der Abstand zwischen Nachrichten dieses Intervall überschreitet.</string>
-  <string name="assistant_page_time_reminder_interval_desc">Fügt eine Erinnerung ein, wenn der Abstand zwischen Nachrichten dieses Intervall überschreitet. Vor der ersten Benutzernachricht wird immer erinnert.</string>
-  <string name="assistant_page_time_reminder_interval_value">%1$d Min.</string>
   <string name="imggen_page_delete_images_title">Bilder löschen</string>
   <string name="imggen_page_delete_images_message">Die ausgewählten Bilder (%1$d) löschen? Dies kann nicht rückgängig gemacht werden.</string>
   <string name="imggen_page_delete_images_success">Bilder gelöscht: %1$d</string>

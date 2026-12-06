@@ -4,11 +4,6 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import java.io.IOException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 import kotlin.uuid.Uuid
 
 class AutoChatWorker(
@@ -44,28 +39,15 @@ class AutoChatWorker(
         return when (result) {
             is AutoChatExecutionResult.Success, is AutoChatExecutionResult.Skipped -> Result.success()
             is AutoChatExecutionResult.Failed -> {
-                if (runAttemptCount < 2 && isTransientNetworkError(result.error)) {
+                if (runAttemptCount < AUTO_CHAT_MAX_ATTEMPTS - 1 && isTransientNetworkError(result.error)) {
                     Result.retry()
                 } else {
+                    // 放弃重试：execute() 对瞬时故障写回的是 SCHEDULED，若这里不落终态，
+                    // 下一次 reconcile() 会重新 enqueue（runAttemptCount 归零）并反复消耗额度。
+                    runCatching { executionService.markOccurrenceAbandoned(occurrenceId, result.error) }
                     Result.failure()
                 }
             }
         }
-    }
-
-    private fun isTransientNetworkError(throwable: Throwable): Boolean {
-        var current: Throwable? = throwable
-        while (current != null) {
-            if (current is SocketTimeoutException ||
-                current is ConnectException ||
-                current is UnknownHostException ||
-                current is NoRouteToHostException ||
-                (current is IOException && current.message?.contains("timeout", ignoreCase = true) == true)
-            ) {
-                return true
-            }
-            current = current.cause
-        }
-        return false
     }
 }

@@ -137,7 +137,7 @@
   <string name="assistant_page_template_variables_label">Variables:</string>
   <string name="assistant_page_thinking_budget">Thinking Budget</string>
   <string name="assistant_page_time_reminder">Time Reminder</string>
-  <string name="assistant_page_time_reminder_desc">Automatically inject time reminders before messages with large time gaps to help AI understand conversation intervals</string>
+  <string name="assistant_page_time_reminder_desc">Inject the current real time into every request so the AI knows the date and time and can greet you appropriately</string>
   <string name="assistant_page_title">Assistant Settings</string>
   <string name="assistant_page_top_p">Top P</string>
   <string name="assistant_page_top_p_value">Top P: %s</string>
@@ -1348,11 +1348,6 @@
   <string name="chat_page_queue_edit_title">Edit queued message</string>
   <string name="chat_page_queue_paused_count">Queue paused · %1$d</string>
   <string name="chat_page_queue_pending_count">Queued · %1$d</string>
-  <string name="assistant_page_time_reminder_interval">Time reminder interval</string>
-  <string name="assistant_page_time_reminder_interval_label">Interval (minutes)</string>
-  <string name="assistant_page_time_reminder_interval_hint">Enter a positive whole number. A reminder is inserted when the message gap exceeds this interval.</string>
-  <string name="assistant_page_time_reminder_interval_desc">Insert a reminder when the message gap exceeds this interval. Always remind before the first user message.</string>
-  <string name="assistant_page_time_reminder_interval_value">%1$d min</string>
   <string name="imggen_page_delete_images_title">Delete images</string>
   <string name="imggen_page_delete_images_message">Delete the selected images (%1$d)? This cannot be undone.</string>
   <string name="imggen_page_delete_images_success">Images deleted: %1$d</string>
@@ -1902,6 +1897,10 @@
   <string name="auto_chat_conflict_daily_limit">Fixed time count (%1$d) exceeds daily message limit (%2$d). Please adjust.</string>
   <string name="auto_chat_validation_need_selection">Please select an assistant and a conversation.</string>
   <string name="auto_chat_open_conversation">Open Chat</string>
+  <string name="auto_chat_rebind_notification_title">Proactive message alert</string>
+  <string name="auto_chat_rebind_notification_content">Rule "%1$s" can no longer reach its assistant or conversation and has been paused. Open proactive message settings to pick them again.</string>
+  <string name="auto_chat_default_rule_name">Proactive message</string>
+  <string name="auto_chat_restore_resumed">%1$d proactive message rule(s) restored; sending resumes from tomorrow.</string>
   <string name="assistant_page_local_tools_phone_use_title">Phone Use</string>
   <string name="assistant_page_local_tools_phone_use_desc">Let the AI read the screen and operate other apps on this phone</string>
   <string name="assistant_page_local_tools_phone_use_service_off">The accessibility service is off. Turn this switch off and on again to open the settings. If the system greys the option out, allow restricted settings for this app in App info first.</string>

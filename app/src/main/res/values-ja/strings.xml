@@ -137,7 +137,7 @@
   <string name="assistant_page_template_variables_label">変数:</string>
   <string name="assistant_page_thinking_budget">思考バジェット</string>
   <string name="assistant_page_time_reminder">時間リマインダー</string>
-  <string name="assistant_page_time_reminder_desc">会話の間隔が大きいメッセージの前に自動で時刻リマインダーを挿入し、AIが会話の間隔を理解しやすくします</string>
+  <string name="assistant_page_time_reminder_desc">すべてのリクエストに現在時刻を自動的に付与し、AIが日時や挨拶（おはよう／こんばんは）を正しく判断できるようにします</string>
   <string name="assistant_page_title">アシスタント設定</string>
   <string name="assistant_page_top_p">Top P</string>
   <string name="assistant_page_top_p_value">Top P: %s</string>
@@ -1333,11 +1333,6 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="setting_page_asr_silence_duration">発話終了の無音時間</string>
   <string name="setting_page_asr_silence_duration_desc">無音がこの時間続いたら発話を終了します。推奨: 800〜1000 ms。</string>
   <string name="setting_page_asr_milliseconds">ミリ秒</string>
-  <string name="assistant_page_time_reminder_interval">時間リマインダー間隔</string>
-  <string name="assistant_page_time_reminder_interval_label">間隔（分）</string>
-  <string name="assistant_page_time_reminder_interval_hint">正の整数を入力してください。メッセージ間隔がこの値を超えると、リマインダーが挿入されます。</string>
-  <string name="assistant_page_time_reminder_interval_desc">メッセージ間隔がこの間隔を超えた場合にリマインダーを挿入します。最初のユーザーメッセージの前には常にリマインドします。</string>
-  <string name="assistant_page_time_reminder_interval_value">%1$d 分</string>
   <string name="assistant_page_context_message_limit_hint">0を入力すると無制限になります。それ以外の場合、値は大きいほど良いです。0または20以上に設定することをお勧めします。</string>
   <string name="imggen_page_delete_images_title">画像を削除</string>
   <string name="imggen_page_delete_images_message">選択した画像 (%1$d) を削除しますか？この操作は元に戻せません。</string>

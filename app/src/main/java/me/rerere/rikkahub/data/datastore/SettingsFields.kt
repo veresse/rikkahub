@@ -127,6 +127,9 @@ internal val SETTINGS_FIELDS: List<SettingsField<*, *>> = with(SettingsStore) {
         uuid(SELECT_ASSISTANT, Settings::assistantId) { copy(assistantId = it) },
         json(ASSISTANTS, Settings::assistants) { copy(assistants = it) },
         json(ASSISTANT_TAGS, Settings::assistantTags) { copy(assistantTags = it) },
+        plain(TIME_REMINDER_DEFAULT_APPLIED, Settings::timeReminderDefaultApplied) {
+            copy(timeReminderDefaultApplied = it)
+        },
 
         // 搜索
         json(SEARCH_SERVICES, Settings::searchServices) { copy(searchServices = it) },

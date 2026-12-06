@@ -138,6 +138,8 @@ class SettingsStore internal constructor(
         val SELECT_ASSISTANT = stringPreferencesKey("select_assistant")
         val ASSISTANTS = stringPreferencesKey("assistants")
         val ASSISTANT_TAGS = stringPreferencesKey("assistant_tags")
+        // 时间提醒默认开启的一次性迁移标记
+        val TIME_REMINDER_DEFAULT_APPLIED = booleanPreferencesKey("time_reminder_default_applied")
 
         // 搜索
         val SEARCH_SERVICES = stringPreferencesKey("search_services")
@@ -228,8 +230,8 @@ class SettingsStore internal constructor(
     init {
         // 整份设置的 JSON 解码很重，不能放在主线程
         scope.launch(Dispatchers.Default) {
-            state.value = try {
-                preferencesFlow.first().toSettings().normalized()
+            val raw = try {
+                preferencesFlow.first().toSettings()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -237,6 +239,15 @@ class SettingsStore internal constructor(
                 Log.e(TAG, "Failed to load settings", e)
                 Runtime.getRuntime().halt(1)
                 throw e
+            }
+            val normalized = raw.normalized()
+            state.value = normalized
+            // 一次性迁移改了盘上没有的标记时主动落盘：否则用户装完新版本只聊天、从不进设置，
+            // 标记就一直不落盘，下次启动会重复执行迁移。persist() 有 persistMutex 保护，
+            // 且首次调用会把整份设置写下去（persisted 为 null），与 update() 的并发安全。
+            if (normalized.timeReminderDefaultApplied && !raw.timeReminderDefaultApplied) {
+                runCatching { persist() }
+                    .onFailure { Log.w(TAG, "Failed to persist time reminder migration", it) }
             }
         }
     }
@@ -303,6 +314,11 @@ class SettingsStore internal constructor(
     /** 把 [keyName] 对应的字段恢复成默认值，返回时已经落盘。认不出的 key 不做任何事。 */
     suspend fun resetStoredField(keyName: String) {
         val field = SETTINGS_FIELDS.find { it.key.name == keyName } ?: return
+        if (keyName == TIME_REMINDER_DEFAULT_APPLIED.name) {
+            // 这个标记只表示「一次性默认开启已执行过」。重置成 false 会让 withTimeReminderDefault()
+            // 再次把所有助手的时间提醒强制打开，覆盖用户手动关闭的选择，因此保持现状。
+            return
+        }
         update { field.reset(it) }
     }
 

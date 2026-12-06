@@ -146,6 +146,9 @@ class RikkaHubApp : Application() {
         get<AppScope>().launch(Dispatchers.IO) {
             runCatching {
                 val scheduler = get<AutoChatScheduler>()
+                // 先做一次纯绑定校验：暂时失效后恢复的 needsRebind 规则由这里自愈，
+                // 否则它们会被 reconcile() 一直过滤，只能靠用户手动重存才能恢复。
+                scheduler.healNeedsRebind()
                 if (isDatabaseRestored) {
                     scheduler.onDatabaseRestored()
                 } else {

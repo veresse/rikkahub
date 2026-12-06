@@ -148,6 +148,14 @@ jobs:
             exit 0
           fi
 
+          # 只有真正进入合并状态（存在 MERGE_HEAD）才说明失败原因是冲突。
+          # 否则是本地改动会被覆盖、索引损坏等非冲突原因，交给 auto_resolve.py 会被误判为“已合并”。
+          if ! git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then
+            echo "::error::git merge 失败但没有进入合并状态（非冲突原因），终止同步。"
+            echo "result=merge-failed" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
           git diff --name-only --diff-filter=U > "${RUNNER_TEMP}/conflicts.txt" || true
           if [ -z "${SYNC_DRILL:-}" ]; then
             RESOLVE_STATUS=0
@@ -465,6 +473,26 @@ jobs:
         run: |
           source "$SYNC_SCRIPTS/sync-lib.sh"
           push_origin --delete "$STAGING_BRANCH"
+
+      # promote 失败的三种情况（main 无法快进、releases/latest 未返回新版本、staging 分支清理失败）
+      # 都不会进入 handoff job（它只覆盖构建失败），必须单独告警，否则手机端拿不到新版本也没人知道。
+      - name: Alert on promote failure
+        if: failure()
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          gh label create sync-failure --repo "$GITHUB_REPOSITORY" --color B60205 --description "上游同步流程异常" 2>/dev/null || true
+          BODY=$(printf '%s\n' \
+            "同步已合并并构建，但推进到 main 或校验应用内更新源失败。" "" \
+            "- 运行：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "- 已发布标签：${TAG:-未知}" "" \
+            "请确认 releases/latest 是否已返回该标签，手机端能否收到更新。")
+          NUM=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label sync-failure --json number --jq '.[0].number // empty' 2>/dev/null || true)
+          if [ -n "$NUM" ]; then
+            gh issue comment "$NUM" --repo "$GITHUB_REPOSITORY" --body "$BODY"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "⚠️ 上游同步发布后校验失败，需要人工检查" --label sync-failure --body "$BODY"
+          fi
 
   handoff:
     name: Raise handoff (build failed)

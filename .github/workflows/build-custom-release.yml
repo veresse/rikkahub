@@ -46,6 +46,11 @@ jobs:
           ref: ${{ inputs.source_ref || github.ref }}
           fetch-depth: 0
 
+      # 自定义修改保全校验：纯文本检查，秒级完成，放最前面，标记缺失时立刻失败，
+      # 不必等 pnpm install、keystore 等最耗时的步骤跑完才暴露。
+      - name: Verify fork markers against HEAD
+        run: python3 .github/scripts/sync/verify_fork.py --markers .github/scripts/sync/fork-markers.tsv --merged HEAD
+
       - name: Determine APK version and release tag
         id: vars
         env:

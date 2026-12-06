@@ -57,6 +57,9 @@ class AutoChatViewModel(
             } else {
                 repository.updateRule(cleaned.copy(version = rule.version + 1))
             }
+            // 绑定或时间变了：先清掉旧的未执行排期，否则当天仍按旧时间/旧绑定触发。
+            // enqueueUniqueWork 用的是 ExistingWorkPolicy.KEEP，同名任务还在 delay 中时会保留旧延迟。
+            scheduler.cancelRule(rule.id)
             scheduler.reconcile()
             onSaved()
         }

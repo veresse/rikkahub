@@ -202,6 +202,8 @@ val appModule = module {
         AutoChatScheduler(
             context = get(),
             repository = get(),
+            settingsStore = get(),
+            conversationRepo = get(),
             lazyExecutionService = lazy { get() },
         )
     }

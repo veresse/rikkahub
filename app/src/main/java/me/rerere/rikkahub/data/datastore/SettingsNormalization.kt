@@ -2,7 +2,21 @@ package me.rerere.rikkahub.data.datastore
 
 /** 读盘后和每次修改后都要过一遍，保证内存里的设置始终是规整的。 */
 internal fun Settings.normalized(): Settings =
-    withBuiltInDefaults().withoutInvalidReferences().withValuesInRange()
+    withBuiltInDefaults().withoutInvalidReferences().withValuesInRange().withTimeReminderDefault()
+
+/**
+ * 一次性迁移：历史助手把 enableTimeReminder 落盘成 false，单改默认值对存量用户无效。
+ * 首次启动统一打开一次并打上标记；之后尊重用户手动选择，不再覆盖。
+ */
+internal fun Settings.withTimeReminderDefault(): Settings =
+    if (timeReminderDefaultApplied) {
+        this
+    } else {
+        copy(
+            assistants = assistants.map { it.copy(enableTimeReminder = true) },
+            timeReminderDefaultApplied = true,
+        )
+    }
 
 // 补齐缺失的内置提供商/助手/TTS，内置提供商和推荐提供商的描述信息始终以代码里的为准
 internal fun Settings.withBuiltInDefaults(): Settings {

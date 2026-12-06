@@ -137,7 +137,7 @@
   <string name="assistant_page_template_variables_label">변수:</string>
   <string name="assistant_page_thinking_budget">사고 예산</string>
   <string name="assistant_page_time_reminder">시간 알림</string>
-  <string name="assistant_page_time_reminder_desc">시간 간격이 큰 메시지 앞에 자동으로 시간 알림을 삽입하여 AI가 대화 간격을 이해할 수 있도록 도와줍니다</string>
+  <string name="assistant_page_time_reminder_desc">모든 요청에 현재 시간을 자동으로 포함하여 AI가 날짜, 시간, 인사말을 올바르게 판단하도록 합니다</string>
   <string name="assistant_page_title">어시스턴트 설정</string>
   <string name="assistant_page_top_p">Top P</string>
   <string name="assistant_page_top_p_value">Top P: %s</string>
@@ -1333,11 +1333,6 @@ mDNS 주소: .local 호스트네임을 사용하며, IP를 몰라도 같은 네�
   <string name="setting_page_asr_silence_duration">발화 종료 무음 시간</string>
   <string name="setting_page_asr_silence_duration_desc">이 시간 동안 연속 무음이 지속되면 발화를 종료합니다. 권장: 800–1000 ms.</string>
   <string name="setting_page_asr_milliseconds">밀리초</string>
-  <string name="assistant_page_time_reminder_interval">시간 알림 간격</string>
-  <string name="assistant_page_time_reminder_interval_label">간격(분)</string>
-  <string name="assistant_page_time_reminder_interval_hint">양의 정수를 입력하세요. 메시지 간격이 이 값을 초과하면 알림이 삽입됩니다.</string>
-  <string name="assistant_page_time_reminder_interval_desc">메시지 사이의 간격이 이 간격을 초과하면 알림 메시지를 삽입합니다. 항상 첫 번째 사용자 메시지 전에 알림 메시지를 삽입합니다.</string>
-  <string name="assistant_page_time_reminder_interval_value">%1$d분</string>
   <string name="assistant_page_context_message_limit_hint">무제한으로 하려면 0을 입력하세요. 그렇지 않으면 값이 클수록 좋습니다. 0 또는 최소 20으로 설정하는 것이 좋습니다.</string>
   <string name="imggen_page_delete_images_title">이미지 삭제</string>
   <string name="imggen_page_delete_images_message">선택한 이미지(%1$d)를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.</string>

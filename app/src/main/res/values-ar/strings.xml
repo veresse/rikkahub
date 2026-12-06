@@ -151,12 +151,7 @@
   <string name="assistant_page_template_variables_label">المتغيرات:</string>
   <string name="assistant_page_thinking_budget">ميزانية التفكير</string>
   <string name="assistant_page_time_reminder">تذكير بالوقت</string>
-  <string name="assistant_page_time_reminder_desc">إدراج تذكيرات زمنية تلقائيًا قبل الرسائل ذات الفجوات الزمنية الكبيرة لمساعدة الذكاء الاصطناعي على فهم الفواصل الزمنية للمحادثة</string>
-  <string name="assistant_page_time_reminder_interval">الفاصل الزمني لتذكير الوقت</string>
-  <string name="assistant_page_time_reminder_interval_desc">أدرج تذكيرًا عندما تتجاوز الفجوة بين الرسائل هذا الفاصل الزمني. ذكّر دائمًا قبل أول رسالة للمستخدم.</string>
-  <string name="assistant_page_time_reminder_interval_hint">أدخل عددًا صحيحًا موجبًا. يتم إدراج تذكير عندما تتجاوز الفجوة بين الرسائل هذا الفاصل الزمني.</string>
-  <string name="assistant_page_time_reminder_interval_label">الفاصل (بالدقائق)</string>
-  <string name="assistant_page_time_reminder_interval_value">%1$d دقيقة</string>
+  <string name="assistant_page_time_reminder_desc">إضافة الوقت الحالي تلقائيًا إلى كل طلب لمساعدة الذكاء الاصطناعي على تحديد التاريخ والوقت والتحية بشكل صحيح</string>
   <string name="assistant_page_title">إعدادات المساعد</string>
   <string name="assistant_page_top_p">Top P</string>
   <string name="assistant_page_top_p_value">Top P: %s</string>

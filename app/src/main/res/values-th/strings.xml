@@ -137,7 +137,7 @@
   <string name="assistant_page_template_variables_label">ตัวแปร:</string>
   <string name="assistant_page_thinking_budget">งบประมาณการคิด</string>
   <string name="assistant_page_time_reminder">การแจ้งเตือนเวลา</string>
-  <string name="assistant_page_time_reminder_desc">แทรกการแจ้งเตือนเวลาอัตโนมัติก่อนข้อความที่มีช่วงเวลาห่างกันมาก เพื่อช่วยให้ AI เข้าใจช่วงเวลาของบทสนทนา</string>
+  <string name="assistant_page_time_reminder_desc">เพิ่มเวลาปัจจุบันโดยอัตโนมัติในทุกคำขอ เพื่อช่วยให้ AI ทราบวัน เวลา และคำทักทายได้ถูกต้อง</string>
   <string name="assistant_page_title">การตั้งค่าผู้ช่วย</string>
   <string name="assistant_page_top_p">Top P</string>
   <string name="assistant_page_chat_background">พื้นหลังแชท</string>
@@ -1358,11 +1358,6 @@
   <string name="setting_page_asr_silence_duration">ระยะเวลาความเงียบเมื่อสิ้นสุดเสียงพูด</string>
   <string name="setting_page_asr_silence_duration_desc">สิ้นสุดคำพูดหลังจากมีความเงียบต่อเนื่องตามระยะเวลานี้ แนะนำ: 800–1000 ms</string>
   <string name="setting_page_asr_milliseconds">มิลลิวินาที</string>
-  <string name="assistant_page_time_reminder_interval">ระยะห่างการเตือนเวลา</string>
-  <string name="assistant_page_time_reminder_interval_label">ช่วงเวลา (นาที)</string>
-  <string name="assistant_page_time_reminder_interval_hint">ป้อนจำนวนเต็มบวก ระบบจะแทรกการเตือนเมื่อช่องว่างระหว่างข้อความเกินช่วงเวลานี้</string>
-  <string name="assistant_page_time_reminder_interval_desc">แทรกการเตือนเมื่อช่องว่างระหว่างข้อความเกินช่วงเวลานี้ และจะแจ้งเตือนก่อนข้อความแรกของผู้ใช้เสมอ</string>
-  <string name="assistant_page_time_reminder_interval_value">%1$d นาที</string>
   <string name="imggen_page_delete_images_title">ลบรูปภาพ</string>
   <string name="imggen_page_delete_images_message">ลบรูปภาพที่เลือก (%1$d) หรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้</string>
   <string name="imggen_page_delete_images_success">ลบรูปภาพแล้ว: %1$d</string>

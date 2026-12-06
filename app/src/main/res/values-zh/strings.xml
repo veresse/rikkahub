@@ -137,7 +137,7 @@
   <string name="assistant_page_template_variables_label">变量:</string>
   <string name="assistant_page_thinking_budget">思考预算</string>
   <string name="assistant_page_time_reminder">时间提醒</string>
-  <string name="assistant_page_time_reminder_desc">在间隔较大的消息前自动插入时间提醒，帮助 AI 理解对话间隔</string>
+  <string name="assistant_page_time_reminder_desc">每轮请求自动附带当前真实时间，帮助 AI 判断时间和问候语（如早安/晚安）</string>
   <string name="assistant_page_title">助手设置</string>
   <string name="assistant_page_top_p">Top P</string>
   <string name="assistant_page_top_p_value">Top P: %s</string>
@@ -1343,11 +1343,6 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="chat_page_voice_end">结束</string>
   <string name="chat_page_voice_configure_asr">请先在语音设置中配置 ASR</string>
   <string name="chat_page_voice_unsupported_asr">当前 ASR 不支持服务端断句，请使用 OpenAI Realtime、DashScope 或火山</string>
-  <string name="assistant_page_time_reminder_interval">时间提醒间隔</string>
-  <string name="assistant_page_time_reminder_interval_label">间隔（分钟）</string>
-  <string name="assistant_page_time_reminder_interval_hint">请输入正整数。当消息间隔超过该时间间隔时，将插入一条提醒。</string>
-  <string name="assistant_page_time_reminder_interval_desc">当消息间隔超过此设定值时插入提醒。始终在第一条用户消息之前提醒。</string>
-  <string name="assistant_page_time_reminder_interval_value">%1$d 分钟</string>
   <string name="imggen_page_delete_images_title">删除图片</string>
   <string name="imggen_page_delete_images_message">删除选定的图片（%1$d）？此操作无法撤销。</string>
   <string name="imggen_page_delete_images_success">已删除 %1$d 张图片</string>
@@ -1901,6 +1896,10 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="auto_chat_conflict_daily_limit">固定时间次数（%1$d 次）已超过每日消息总上限（%2$d 次），请调整时间点或增加上限。</string>
   <string name="auto_chat_validation_need_selection">请先选择角色和目标会话。</string>
   <string name="auto_chat_open_conversation">查看会话</string>
+  <string name="auto_chat_rebind_notification_title">主动消息提醒</string>
+  <string name="auto_chat_rebind_notification_content">规则「%1$s」的绑定已失效，已暂停发送。请打开主动消息设置重新选择角色或会话。</string>
+  <string name="auto_chat_default_rule_name">主动消息</string>
+  <string name="auto_chat_restore_resumed">已恢复 %1$d 条主动消息规则，从明天开始发送。</string>
   <string name="assistant_page_local_tools_phone_use_title">Phone Use</string>
   <string name="assistant_page_local_tools_phone_use_desc">允许 AI 读取屏幕并操作此手机上的其他应用</string>
   <string name="assistant_page_local_tools_phone_use_service_off">无障碍服务已关闭。请将此开关关闭再打开，以进入设置。若该选项在系统中呈灰色不可用，请先在\"应用信息\"中为此应用允许受限设置。并且将应用的自启动开关打开，可以避免无障碍权限被频繁收回。</string>

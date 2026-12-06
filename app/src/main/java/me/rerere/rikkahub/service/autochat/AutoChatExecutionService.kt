@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -49,6 +50,19 @@ import kotlin.uuid.Uuid
 
 private const val TAG = "AutoChatExecution"
 
+// 与 AutoChatWorker 共用的最大尝试次数：runAttemptCount 从 0 开始，0/1 重试，2 时放弃（共 3 次）
+internal const val AUTO_CHAT_MAX_ATTEMPTS = 3
+
+// 天气文本里「最高」「最低」与数字之间常夹着「气温：」「温」等单位/标点，只允许空白会导致
+// 解析失败，进而误判为「天气适宜」。这里容许最多 8 个非数字字符。
+private val MAX_TEMP = Regex("""最高[^0-9\-]{0,8}(-?\d+(?:\.\d+)?)""")
+private val MIN_TEMP = Regex("""最低[^0-9\-]{0,8}(-?\d+(?:\.\d+)?)""")
+
+// 只匹配具体降水现象词，并用后行断言排除「无雨」这类否定说法；
+// 原来的 Regex("雨|雪") 会把「降雨概率 0%」「无雨」甚至地名里的单字误判为有雨雪。
+private val PRECIPITATION =
+    Regex("""(?<!无)(小雨|中雨|大雨|暴雨|阵雨|雷阵雨|雨夹雪|小雪|中雪|大雪|暴雪|冻雨|毛毛雨)""")
+
 sealed class AutoChatExecutionResult {
     data class Success(val messageId: Uuid, val text: String) : AutoChatExecutionResult()
     data class Skipped(val reason: String) : AutoChatExecutionResult()
@@ -73,6 +87,28 @@ class AutoChatExecutionService(
     suspend fun executeManualTest(record: AutoChatRecord, rule: AutoChatRule): AutoChatExecutionResult {
         require(record.occurrenceType == AutoChatType.MANUAL_TEST && record.ruleId == rule.id)
         return execute(record.id, isManualTest = true, ruleSnapshot = rule)
+    }
+
+    /**
+     * WorkManager 放弃重试时把记录落成终态。
+     *
+     * 瞬时故障在 execute() 里保持 SCHEDULED 以便 claim 重试；但重试耗尽后 Worker 返回
+     * Result.failure()，若不落 FAILED，下一次 reconcile() 会重新 enqueue 同一条记录并重置
+     * runAttemptCount，造成持续故障反复消耗模型额度、且留下永远「已排期」的僵尸记录。
+     *
+     * 必须重读最新记录（execute() 里的 record 是 claim 之前的快照），且只处理仍是 SCHEDULED 的记录。
+     */
+    suspend fun markOccurrenceAbandoned(occurrenceId: Uuid, error: Throwable) = withContext(Dispatchers.IO) {
+        val record = repository.getRecordById(occurrenceId) ?: return@withContext
+        if (record.status != AutoChatStatus.SCHEDULED) return@withContext
+        repository.updateRecord(
+            record.copy(
+                status = AutoChatStatus.FAILED,
+                actualTime = System.currentTimeMillis(),
+                errorMessage = "重试 $AUTO_CHAT_MAX_ATTEMPTS 次后仍失败：" +
+                    (error.message ?: error.javaClass.simpleName),
+            )
+        )
     }
 
     private suspend fun execute(
@@ -152,8 +188,11 @@ class AutoChatExecutionService(
             if (!isManualTest) {
                 sendAutoChatNotification(
                     conversationId = rule.conversationId,
-                    assistantName = "主动消息提醒",
-                    content = "规则「${rule.name.ifBlank { "主动消息" }}」的绑定已失效，已暂停发送。请打开主动消息设置重新选择角色或会话。",
+                    assistantName = context.getString(R.string.auto_chat_rebind_notification_title),
+                    content = context.getString(
+                        R.string.auto_chat_rebind_notification_content,
+                        rule.name.ifBlank { context.getString(R.string.auto_chat_default_rule_name) },
+                    ),
                     notificationIdSuffix = "rebind",
                 )
             }
@@ -353,7 +392,20 @@ class AutoChatExecutionService(
                     throw IllegalStateException("模型未返回有效文本内容")
                 }
                 // 模型可能只用隐晦的角色描写暗示天气，这里追加一条确定性提醒，确保用户收到明确建议
-                val text = if (weatherText != null) appendWeatherReminder(modelText, weatherText) else modelText
+                val text = if (weatherText != null) {
+                    val withReminder = appendWeatherReminder(modelText, weatherText)
+                    if (withReminder == modelText && !modelText.contains("天气提醒")) {
+                        // 无法判定天气：应检查 MCP 返回格式，确认「最高/最低」后是否有非数字字符
+                        Log.w(
+                            TAG,
+                            "Weather text has no parsable max/min temperature or precipitation, " +
+                                "skip deterministic reminder: ${weatherText.take(200)}"
+                        )
+                    }
+                    withReminder
+                } else {
+                    modelText
+                }
 
                 // 独立创建助手节点，确保即使历史最后一条是助手也不会覆盖
                 val newMessageId = Uuid.random()
@@ -411,11 +463,19 @@ class AutoChatExecutionService(
                 messageId = checkNotNull(generatedMessageId),
                 text = generatedTextResult
             )
+        } catch (e: CancellationException) {
+            // 协程取消不是业务失败：必须向上传播，不能落库成 FAILED（否则 WorkManager
+            // 取消任务、用户划掉应用时会留下一条假的失败记录）
+            throw e
         } catch (e: Throwable) {
             Log.e(TAG, "AutoChat generation failed", e)
+            // 瞬时网络故障保持 SCHEDULED：WorkManager 返回 Result.retry() 后会再次进入
+            // execute()，而 claimOccurrence 只接受 SCHEDULED，写成 FAILED 会让重试永远拿不到记录。
+            // 手动测试不参与重试，直接标记 FAILED。
+            val transient = !isManualTest && isTransientNetworkError(e)
             repository.updateRecord(
                 record.copy(
-                    status = AutoChatStatus.FAILED,
+                    status = if (transient) AutoChatStatus.SCHEDULED else AutoChatStatus.FAILED,
                     actualTime = System.currentTimeMillis(),
                     errorMessage = e.message ?: e.javaClass.simpleName,
                 )
@@ -427,19 +487,40 @@ class AutoChatExecutionService(
     /**
      * 主动消息默认禁用工具，这里在生成前单独调用一次只读天气工具并把文本注入提示词。
      * 任何配置缺失、工具不可用、超时或异常都降级为“不带天气”，绝不影响自动消息本身。
+     *
+     * 追加给用户的正文只包含确定性的建议，不包含 MCP 原始返回（原始文本可能有多行预报、
+     * JSON 片段和字段名，只用于判断天气现象与温度）。
+     *
+     * 纯函数，不依赖 Android 框架，便于单元测试；无法判定时原样返回，由调用方打日志。
      */
-    private fun appendWeatherReminder(message: String, weather: String): String {
-        if (message.contains("天气提醒")) return message
-        val maxTemp = Regex("""最高\s*(-?\d+(?:\.\d+)?)\s*°?C?""").find(weather)?.groupValues?.get(1)?.toFloatOrNull()
-        val minTemp = Regex("""最低\s*(-?\d+(?:\.\d+)?)\s*°?C?""").find(weather)?.groupValues?.get(1)?.toFloatOrNull()
-        val advice = when {
-            Regex("雨|雪").containsMatchIn(weather) -> "有雨雪，记得带伞并注意防滑。"
-            maxTemp != null && maxTemp >= 30 -> "气温偏高，建议少穿一些并注意防晒。"
-            minTemp != null && minTemp <= 5 -> "气温偏低，建议多穿一些、注意保暖。"
-            maxTemp != null && minTemp != null && maxTemp - minTemp >= 10 -> "早晚温差较大，记得适时增减衣物。"
-            else -> "天气适宜，适合出行。"
+    internal companion object {
+
+        internal fun appendWeatherReminder(message: String, weather: String): String {
+            if (message.contains("天气提醒")) return message
+            val advice = weatherAdvice(weather) ?: return message
+            return "$message\n\n【天气提醒】$advice"
         }
-        return "$message\n\n【天气提醒】$weather\n$advice"
+
+        /**
+         * 返回确定性的天气建议；null 表示既没有可判定的降水现象，也解析不出温度。
+         *
+         * 温度解析不出来时不能断言「天气适宜」——无法验证的判断可能与事实相反。
+         * 降水现象是可直接判定的，因此即使没有温度也保留带伞提醒。
+         */
+        private fun weatherAdvice(weather: String): String? {
+            val maxTemp = MAX_TEMP.find(weather)?.groupValues?.get(1)?.toFloatOrNull()
+            val minTemp = MIN_TEMP.find(weather)?.groupValues?.get(1)?.toFloatOrNull()
+            return when {
+                PRECIPITATION.containsMatchIn(weather) -> "有雨雪，记得带伞并注意防滑。"
+                maxTemp != null && maxTemp >= 30 -> "气温偏高，建议少穿一些并注意防晒。"
+                minTemp != null && minTemp <= 5 -> "气温偏低，建议多穿一些、注意保暖。"
+                maxTemp != null && minTemp != null && maxTemp - minTemp >= 10 -> "早晚温差较大，记得适时增减衣物。"
+                // 只有两个温度都解析出来时才能断言「天气适宜」：只有一个温度时可能漏掉温差，
+                // 给出无法验证的结论。返回 null 让调用方打日志暴露 MCP 返回格式问题。
+                maxTemp != null && minTemp != null -> "天气适宜，适合出行。"
+                else -> null
+            }
+        }
     }
 
     private suspend fun fetchWeatherViaMcp(settings: Settings, conversation: Conversation): String? {
@@ -463,6 +544,12 @@ class AutoChatExecutionService(
                     .joinToString("\n") { it.text }
                     .takeIf { it.isNotBlank() }
             }
+        } catch (e: TimeoutCancellationException) {
+            // withTimeout 超时抛的是 CancellationException 子类，必须单独降级，
+            // 否则会逃出 execute() 的 try，让已 claim 的记录永久停在 RUNNING。
+            // 不能用 withTimeoutOrNull：那会连外部取消一起吞掉。
+            Log.w(TAG, "Fetch XianWeather timed out after 15s, continue without weather")
+            null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

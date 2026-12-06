@@ -137,7 +137,7 @@
   <string name="assistant_page_template_variables_label">變數:</string>
   <string name="assistant_page_thinking_budget">思考預算</string>
   <string name="assistant_page_time_reminder">時間提醒</string>
-  <string name="assistant_page_time_reminder_desc">自動在時間間隔較大的訊息前插入時間提醒，幫助 AI 理解對話間隔</string>
+  <string name="assistant_page_time_reminder_desc">每輪請求自動附帶當前真實時間，幫助 AI 判斷時間與問候語（如早安/晚安）</string>
   <string name="assistant_page_title">助手設定</string>
   <string name="assistant_page_top_p">Top P</string>
   <string name="assistant_page_top_p_value">Top P: %s</string>
@@ -1331,11 +1331,6 @@
   <string name="chat_page_voice_end">結束</string>
   <string name="chat_page_voice_configure_asr">請先在語音設定中設定 ASR</string>
   <string name="chat_page_voice_unsupported_asr">此 ASR 提供者不支援伺服器端語音端點偵測。請使用 OpenAI Realtime、DashScope 或 Volcengine。</string>
-  <string name="assistant_page_time_reminder_interval">時間提醒間隔</string>
-  <string name="assistant_page_time_reminder_interval_label">間隔 (分鐘)</string>
-  <string name="assistant_page_time_reminder_interval_hint">輸入正整數。當訊息間隔超過此時間間隔時，會插入提醒。</string>
-  <string name="assistant_page_time_reminder_interval_desc">當訊息間隔超過此時間間隔時插入提醒。第一則使用者訊息前一律提醒。</string>
-  <string name="assistant_page_time_reminder_interval_value">%1$d 分</string>
   <string name="assistant_page_context_message_limit_hint">輸入 0 表示無限制；否則，數值越大越好。建議設為 0 或至少 20。</string>
   <string name="imggen_page_delete_images_title">刪除圖片</string>
   <string name="imggen_page_delete_images_message">刪除選取的圖片（%1$d）？此操作無法復原。</string>

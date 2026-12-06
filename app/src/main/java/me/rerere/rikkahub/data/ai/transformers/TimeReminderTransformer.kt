@@ -1,20 +1,36 @@
 package me.rerere.rikkahub.data.ai.transformers
 
-import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.ui.UIMessage
-import me.rerere.rikkahub.utils.toLocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlin.time.toJavaInstant
+
+// 距上一条消息超过该阈值才附带「距上一条消息 X」的说明。
+// 界面上已没有「时间提醒间隔」设置，这里固定为 60 分钟，避免历史配置的极端值（如 1 分钟）
+// 让几乎每条请求都附带间隔说明。
+private const val GAP_REPORT_THRESHOLD_MINUTES = 60
+
+// 注入给模型的模板固定为中文，星期名也用英文固定渲染，避免跟随系统语言出现中英混排。
+// 抽成常量便于以后多语言化；%s 依次是时间、星期、时区与间隔说明。
+private const val TIME_REMINDER_TEMPLATE =
+    "<time_reminder>当前时间：%s %s（%s）。" +
+        "请在判断时间、作息、问候语（如早安/晚安）时以此为准；" +
+        "除非用户询问时间，否则不要主动播报或复述这段内容。</time_reminder>"
 
 /**
  * 时间提醒注入转换器
  *
- * 在时间间隔较大的消息之前自动注入 <time_reminder>，帮助 AI 了解对话的时间间隔
+ * 每一轮请求都在消息列表末尾追加一条合成消息，携带「请求发出时刻」的真实时间，
+ * 让模型无需依赖工具调用就能判断当前时间、作息与问候语（早安/晚安）。
+ *
+ * 追加在末尾而不是写进 system prompt：system prompt 是请求前缀，每轮变化会破坏提示词缓存。
  */
 object TimeReminderTransformer : InputMessageTransformer {
     override suspend fun transform(
@@ -22,60 +38,61 @@ object TimeReminderTransformer : InputMessageTransformer {
         messages: List<UIMessage>,
     ): List<UIMessage> {
         if (!ctx.assistant.enableTimeReminder) return messages
-        return applyTimeReminder(messages, ctx.assistant.timeReminderIntervalMinutes)
+        return applyTimeReminder(messages)
     }
 }
 
 internal fun applyTimeReminder(
     messages: List<UIMessage>,
-    intervalMinutes: Int = 60,
+    now: Instant = Clock.System.now(),
 ): List<UIMessage> {
-    val thresholdSeconds = intervalMinutes.coerceAtLeast(1).toLong() * 60
-    val result = mutableListOf<UIMessage>()
-    val tz = TimeZone.currentSystemDefault()
+    if (messages.isEmpty()) return messages
+    val last = messages.last()
+    // 末尾是助手消息说明这一轮是从它继续（审批之后、续写、压缩失败重试）。
+    // 在它后面追加 user 消息会终止续写语义：Anthropic 会结束 prefill，OpenAI/Google 会当成新一轮输入。
+    // 工具调用中间步骤同样不能追加，否则部分提供商会因消息顺序报错。
+    if (last.role == MessageRole.ASSISTANT) return messages
 
-    var firstUserFound = false
-    for (i in messages.indices) {
-        val current = messages[i]
-        if (current.role == MessageRole.USER) {
-            val currInstant = current.createdAt.toInstant(tz)
-            if (!firstUserFound) {
-                firstUserFound = true
-                result.add(buildTimeReminderMessage(null, currInstant))
-            } else {
-                val previous = messages[i - 1]
-                val prevInstant = previous.createdAt.toInstant(tz)
-                val gapSeconds = (currInstant - prevInstant).inWholeSeconds
-
-                if (gapSeconds > thresholdSeconds) {
-                    result.add(buildTimeReminderMessage(gapSeconds, currInstant))
-                }
-            }
-        }
-        result.add(current)
-    }
-
-    return result
+    val gapSeconds = (now - last.createdAt.toInstant(TimeZone.currentSystemDefault())).inWholeSeconds
+        .coerceAtLeast(0)
+    return messages + buildTimeReminderMessage(now, gapSeconds)
 }
 
-private fun buildTimeReminderMessage(gapSeconds: Long?, instant: Instant): UIMessage {
+private fun buildTimeReminderMessage(
+    instant: Instant,
+    gapSeconds: Long,
+): UIMessage {
+    val zone = ZoneId.systemDefault()
     val javaInstant = instant.toJavaInstant()
-    val dayOfWeek = javaInstant.atZone(ZoneId.systemDefault()).dayOfWeek
-        .getDisplayName(TextStyle.FULL, Locale.getDefault())
-    val timeStr = javaInstant.toLocalDateTime()
-    val content = if (gapSeconds != null) {
-        val gapText = formatGap(gapSeconds)
-        "<time_reminder>Current time: $dayOfWeek, $timeStr ($gapText since last message)</time_reminder>"
+    val zonedDateTime = javaInstant.atZone(zone)
+    // 注入给模型的模板固定为中文，星期名也用英文固定渲染，避免跟随系统语言出现中英混排
+    val dayOfWeek = zonedDateTime.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+    // 精确到分钟，避免秒级变化带来的噪声
+    val timeStr = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone).format(javaInstant)
+    val zoneInfo = if (gapSeconds > GAP_REPORT_THRESHOLD_MINUTES * 60L) {
+        "${zone.id}，距上一条消息 ${formatGap(gapSeconds)}"
     } else {
-        "<time_reminder>Current time: $dayOfWeek, $timeStr</time_reminder>"
+        zone.id
     }
+    val content = String.format(Locale.US, TIME_REMINDER_TEMPLATE, timeStr, dayOfWeek, zoneInfo)
     return UIMessage.user(content).copy(isSynthetic = true)
 }
 
+// 分钟向上取整避免「0 分钟」；小时保留「X 小时 Y 分钟」、天保留一位小数，
+// 否则把 90 分钟说成「2 小时」、25 小时说成「2 天」同样是误导。
 private fun formatGap(seconds: Long): String {
     return when {
-        seconds < 3600 -> "${seconds / 60} min"
-        seconds < 86400 -> "${seconds / 3600} h"
-        else -> "${seconds / 86400} d"
+        seconds < 60 -> "不到 1 分钟"
+        seconds < 3600 -> "${(seconds + 59) / 60} 分钟"
+        seconds < 86400 -> {
+            val hours = seconds / 3600
+            val minutes = (seconds % 3600 + 59) / 60
+            when {
+                minutes == 0L -> "$hours 小时"
+                minutes == 60L -> "${hours + 1} 小时"
+                else -> "$hours 小时 $minutes 分钟"
+            }
+        }
+        else -> String.format(Locale.US, "%.1f 天", seconds / 86400.0)
     }
 }

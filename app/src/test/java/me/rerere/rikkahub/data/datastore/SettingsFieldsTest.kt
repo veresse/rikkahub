@@ -142,6 +142,7 @@ private val SAMPLE = Settings(
     assistantId = id(20),
     providers = listOf(ProviderSetting.OpenAI(id = id(31), name = "Provider")),
     assistants = listOf(Assistant(id = id(20), name = "Assistant")),
+    timeReminderDefaultApplied = true,
     assistantTags = listOf(Tag(id = id(7), name = "tag")),
     searchServices = listOf(
         SearchServiceOptions.BingLocalOptions(id = id(21)),
@@ -201,6 +202,7 @@ private val STORED_KEYS = setOf(
     "select_assistant",
     "assistants",
     "assistant_tags",
+    "time_reminder_default_applied",
     "search_services",
     "search_common",
     "search_selected",
