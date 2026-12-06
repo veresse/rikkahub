@@ -230,8 +230,8 @@ class SettingsStore internal constructor(
     init {
         // 整份设置的 JSON 解码很重，不能放在主线程
         scope.launch(Dispatchers.Default) {
-            val raw = try {
-                preferencesFlow.first().toSettings()
+            state.value = try {
+                preferencesFlow.first().toSettings().normalized()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -239,15 +239,6 @@ class SettingsStore internal constructor(
                 Log.e(TAG, "Failed to load settings", e)
                 Runtime.getRuntime().halt(1)
                 throw e
-            }
-            val normalized = raw.normalized()
-            state.value = normalized
-            // 一次性迁移改了盘上没有的标记时主动落盘：否则用户装完新版本只聊天、从不进设置，
-            // 标记就一直不落盘，下次启动会重复执行迁移。persist() 有 persistMutex 保护，
-            // 且首次调用会把整份设置写下去（persisted 为 null），与 update() 的并发安全。
-            if (normalized.timeReminderDefaultApplied && !raw.timeReminderDefaultApplied) {
-                runCatching { persist() }
-                    .onFailure { Log.w(TAG, "Failed to persist time reminder migration", it) }
             }
         }
     }
