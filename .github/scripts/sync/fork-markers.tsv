@@ -31,10 +31,11 @@ contains	app/src/main/java/me/rerere/rikkahub/ui/pages/setting/SettingPage.kt	Sc
 contains	app/src/main/java/me/rerere/rikkahub/service/ChatService.kt	fun isSessionBusy(
 contains	app/src/main/java/me/rerere/rikkahub/service/ChatService.kt	suspend fun <T> withExistingSession(
 exists	app/src/main/java/me/rerere/rikkahub/service/autochat/AutoChatFailureClassifier.kt
-contains	app/src/main/java/me/rerere/rikkahub/data/db/AppDatabase.kt	version = 36
+contains	app/src/main/java/me/rerere/rikkahub/data/db/AppDatabase.kt	version = 37
 contains	app/src/main/java/me/rerere/rikkahub/data/db/AppDatabaseFactory.kt	Migration_33_35
 contains	app/src/main/java/me/rerere/rikkahub/data/db/AppDatabaseFactory.kt	Migration_34_35
 contains	app/src/main/java/me/rerere/rikkahub/data/db/AppDatabaseFactory.kt	Migration_35_36
+contains	app/src/main/java/me/rerere/rikkahub/data/db/AppDatabaseFactory.kt	Migration_36_37
 contains	app/src/main/java/me/rerere/rikkahub/data/ai/transformers/TimeReminderTransformer.kt	<time_reminder>
 contains	app/src/main/java/me/rerere/rikkahub/data/datastore/SettingsNormalization.kt	withTimeReminderDefault
 contains	app/src/main/java/me/rerere/rikkahub/data/datastore/PreferencesStore.kt	time_reminder_default_applied
